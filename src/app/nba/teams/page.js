@@ -21,6 +21,10 @@ export default function NbaTeams() {
   const [teams, setTeams] = useState([]);
   const [isLoading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [isPlayersLoading, setIsPlayersLoading] = useState(false);
+  const [isPlayersModalOpen, setIsPlayersModalOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -68,6 +72,28 @@ export default function NbaTeams() {
     }
   };
 
+  const handleTeamClick = async (team) => {
+    setSelectedTeam(team);
+    setIsPlayersModalOpen(true);
+    setIsPlayersLoading(true);
+
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/nba/teams/${team.id}/players`,
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP error: ${res.status}`);
+      }
+      const data = await res.json();
+      setPlayers(data.response || []);
+    } catch (error) {
+      console.error("Error fetching players:", error);
+      setPlayers([]);
+    } finally {
+      setIsPlayersLoading(false);
+    }
+  };
+
   if (isLoading) return <p>Chargement...</p>;
   if (!teams.length) return <p>Aucune équipe trouvée.</p>;
 
@@ -108,7 +134,11 @@ export default function NbaTeams() {
           {teams.map(
             (team) =>
               team.nbaFranchise && (
-                <div key={team.id} className="flex flex-col items-center">
+                <div
+                  key={team.id}
+                  className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                  onClick={() => handleTeamClick(team)}
+                >
                   <div className="bg-white rounded-lg shadow-md p-4 h-36 w-36 flex items-center justify-center">
                     <img
                       src={team.logo}
@@ -124,6 +154,59 @@ export default function NbaTeams() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={isPlayersModalOpen}
+        onOpenChange={setIsPlayersModalOpen}
+      >
+        <AlertDialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{selectedTeam?.name} - Joueurs</AlertDialogTitle>
+          </AlertDialogHeader>
+
+          {isPlayersLoading ? (
+            <p>Chargement des joueurs...</p>
+          ) : players.length === 0 ? (
+            <p>Aucun joueur trouvé pour cette équipe.</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+              {players.map((player) => (
+                <div key={player.id} className="flex flex-col items-center">
+                  {player.photo ? (
+                    <img
+                      src={player.photo}
+                      alt={`Photo de ${player.firstname} ${player.lastname}`}
+                      className="w-24 h-24 rounded-full object-cover"
+                      onError={(e) => {
+                        e.target.style.display = "none";
+                        e.target.nextElementSibling.style.display = "flex";
+                      }}
+                    />
+                  ) : null}
+                  <div
+                    className="w-24 h-24 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg"
+                    style={{ display: player.photo ? "none" : "flex" }}
+                  >
+                    {player.firstname?.charAt(0)}
+                    {player.lastname?.charAt(0)}
+                  </div>
+                  <p className="mt-2 text-sm font-semibold text-center">
+                    {player.firstname} {player.lastname}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <AlertDialogFooter>
+            <AlertDialogAction asChild>
+              <Button onClick={() => setIsPlayersModalOpen(false)}>
+                Fermer
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
